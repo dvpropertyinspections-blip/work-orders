@@ -1,6 +1,6 @@
 /* Works in the background: opens the app without a signal, fetches photos from the server, shows notifications. */
 'use strict';
-const SERVER = 'https://dvfacility.tail6db2a3.ts.net:8443', SHELL = 'dv-shell-1a204f93ef7e', FILES = ['app.js', 'apple-icon.png', 'badge.png', 'boot.js', 'hosted.css', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'index.html', 'manifest.webmanifest', 'phone.js', 'vendor/app.css', 'vendor/lucide.min.js'], HOME = new URL('./', self.location).href;
+const SERVER = 'https://dvfacility.tail6db2a3.ts.net:8443', SHELL = 'dv-shell-461b4c4a0ac6', FILES = ['app.js', 'apple-icon.png', 'badge.png', 'boot.js', 'hosted.css', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'index.html', 'manifest.webmanifest', 'phone.js', 'vendor/app.css', 'vendor/lucide.min.js'], HOME = new URL('./', self.location).href;
 const box = () => new Promise((ok, no) => { const q = indexedDB.open('dv_app', 1); q.onupgradeneeded = () => q.result.createObjectStore('d'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
 const token = async () => { const d = await box(); try { return await new Promise(r => { const q = d.transaction('d').objectStore('d').get('token'); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); } finally { d.close(); } };
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'}))))); });

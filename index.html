@@ -273,9 +273,12 @@
 
         <!-- Client + Quick Add -->
         <div>
+          <label for="woFind" class="block text-xs font-medium text-slate-500 mb-1">Find a client <span class="text-slate-400 font-normal">(fills in their name, phone and address)</span></label>
+          <input type="search" id="woFind" autocomplete="off" placeholder="Name, phone, email or address" oninput="dvPickDraw(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('#woFindList button')?.click()}" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-blue-600 outline-none" />
+          <div id="woFindList" class="mb-3" aria-live="polite"></div>
           <label class="block text-xs font-medium text-slate-500 mb-1">Client</label>
           <div class="flex gap-2">
-            <select id="woClient" required class="flex-1 px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none"></select>
+            <select id="woClient" required onchange="dvPickName('wo', this.value)" class="flex-1 px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none"></select>
             <button type="button" onclick="openQuickClientModal()" title="Add New Client" class="px-3 rounded-lg border border-blue-800 text-blue-800 hover:bg-blue-50 flex items-center justify-center shrink-0">
               <i data-lucide="user-plus" class="w-4 h-4"></i>
             </button>
@@ -395,6 +398,7 @@
           <input type="email" id="qcEmail" placeholder="Email 1" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
           <input type="email" id="qcEmail2" placeholder="Email 2 (opt.)" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
         </div>
+        <input type="text" id="qcAddress" placeholder="Address" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
       </div>
       <div class="flex gap-2">
         <button onclick="closeQuickClientModal()" class="flex-1 py-2 rounded-lg border border-slate-300 text-sm">Cancel</button>
@@ -896,7 +900,7 @@
 
     // ---------- Add / Edit Work Order Form ----------
     function populateFormDatalists() {
-      document.getElementById('woClient').innerHTML = state.clients.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
+      document.getElementById('woClient').innerHTML = state.clients.filter(c => !c.account).map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
       document.getElementById('woEmployee').innerHTML = state.employees.filter(e => e.active).map(e => `<option value="${escapeHtml(e.name)}">${escapeHtml(e.name)}</option>`).join('');
       document.getElementById('serviceOptions').innerHTML = state.services.map(s => `<option value="${escapeHtml(s)}">`).join('');
       document.getElementById('typeOptions').innerHTML = state.orderTypes.map(t => `<option value="${escapeHtml(t)}">`).join('');
@@ -944,7 +948,7 @@
         customValues: {}
       };
       document.getElementById('woNumber').value = (editId ? (data.number || '') : (data.number || ''));
-      document.getElementById('woClient').value = data.client;
+      dvPickClient(data.client); document.getElementById('woFind').value = ''; dvPickDraw('');
       document.getElementById('woService').value = data.service;
       document.getElementById('woEmployee').value = data.employee;
       document.getElementById('woType').value = data.type;
@@ -1066,11 +1070,13 @@
         phone: document.getElementById('qcPhone').value.trim(),
         phone2: document.getElementById('qcPhone2')?.value.trim() || '',
         email: document.getElementById('qcEmail').value.trim(),
-        email2: document.getElementById('qcEmail2')?.value.trim() || ''
+        email2: document.getElementById('qcEmail2')?.value.trim() || '',
+        address: document.getElementById('qcAddress').value.trim()
       });
       persistState();
-      populateFormDatalists();
-      document.getElementById('woClient').value = name;
+      if (!document.getElementById('woFormModal').classList.contains('hidden')) { const was = document.getElementById('woEmployee').value; populateFormDatalists(); document.getElementById('woEmployee').value = was; dvPick('wo', state.clients[state.clients.length - 1].id); }
+      if (state.activeView === 'clients') render();
+      document.getElementById('qcAddress').value = '';
       document.getElementById('qcName').value = '';
       document.getElementById('qcPhone').value = '';
       if (document.getElementById('qcPhone2')) document.getElementById('qcPhone2').value = '';
@@ -1925,23 +1931,16 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-bold text-base">Clients (${state.clients.length})</h2>
             <div class="flex gap-2">
-              <button onclick="printDirectorySection('Clients Directory', state.clients.map(c=>'<div class=\'p-2 border-b text-xs\'><b>'+escapeHtml(c.name)+'</b> — '+escapeHtml(c.phone)+' • '+escapeHtml(c.email)+'</div>').join(''))" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50 inline-flex items-center gap-1"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print</button>
+              <button onclick="printDirectorySection('Clients Directory', state.clients.map(c=>'<div class=\'p-2 border-b text-xs\'><b>'+escapeHtml(c.name)+'</b> — '+escapeHtml([c.phone,c.phone2,c.email,c.email2,c.address,c.account].filter(Boolean).join(' • '))+'</div>').join(''))" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50 inline-flex items-center gap-1"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print</button>
               <label class="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"><i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload CSV<input type="file" accept=".csv,text/csv" class="hidden" onchange="importCsvData('clients', this)" /></label>
               <button onclick="openQuickClientModal()" class="px-3 py-1.5 rounded-lg bg-blue-900 text-white text-xs font-semibold">+ Add Client</button>
             </div>
           </div>
-          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            ${state.clients.map((c, i) => `
-              <div class="p-4 rounded-xl border border-slate-200 text-xs space-y-1 flex flex-col justify-between">
-                <div><div class="font-bold text-sm text-slate-900">${escapeHtml(c.name)}</div><div class="text-slate-600">${escapeHtml([c.phone, c.phone2].filter(Boolean).join(' • ') || '—')}</div>${state.role === 'admin' ? `<div class="text-slate-500 break-all">${escapeHtml([c.email, c.email2].filter(Boolean).join(' • ') || '—')}</div>` : ''}</div>
-                <div class="pt-2 mt-2 border-t border-slate-100 flex gap-2">
-                  <button onclick="openInlineEditor('Edit Client',[{key:'name',label:'Client Name',value:state.clients[${i}].name},{key:'phone',label:'Phone 1',value:state.clients[${i}].phone||''},{key:'phone2',label:'Phone 2',value:state.clients[${i}].phone2||''},{key:'email',label:'Email 1',value:state.clients[${i}].email||''},{key:'email2',label:'Email 2',value:state.clients[${i}].email2||''}],v=>{if(v.name)Object.assign(state.clients[${i}],v);})" class="text-blue-700 font-semibold hover:underline">Edit</button>
-                </div>
-              </div>
-            `).join('')}
-          </div>
+          <input type="search" value="${escapeHtml(dvClientText)}" placeholder="Search name, phone, email or address" aria-label="Search clients" autocomplete="off" oninput="dvClientText=this.value;dvClientGrid()" class="${dvField}" />
+          <div id="dvClientGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
         </div>
       `;
+      dvClientGrid();
     }
 
     // ---------- Employees: each name opens to show the person's picture and details ----------
@@ -2607,13 +2606,72 @@
     }
     function dvNewOn(date) { openWOForm(); document.getElementById('woDate').value = date; }
 
+    // ---- clients: find someone by name, phone, email or address, and fill a job with their details ----
+    // A client may have an address and an `account`: the property or company their jobs are filed under.
+    const dvIsAccount = c => state.clients.some(x => x.account === c.name); // its own numbers belong to one of its people, so they are not copied to jobs
+    const dvClientLine = c => [c.phone, c.address, c.account].filter(Boolean).join(' · ');
+    function dvClientFind(text) {
+      const tidy = t => String(t || '').toLowerCase().replace(/[#,.()-]+/g, ' '), words = tidy(text).split(/\s+/).filter(Boolean), admin = state.role === 'admin';
+      if (!words.length) return [];
+      const digits = /^[\d\s()+.-]+$/.test(text) ? text.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '') : '', first = words[0];
+      return state.clients.filter(c => {
+        const h = tidy([c.name, c.phone, c.phone2, c.address, c.account, ...(admin ? [c.email, c.email2] : [])].join(' '));
+        return words.every(w => h.includes(w)) || digits.length > 2 && [c.phone, c.phone2].some(p => String(p || '').replace(/\D/g, '').includes(digits));
+      }).sort((a, b) => tidy(b.name).startsWith(first) - tidy(a.name).startsWith(first));
+    }
+    function dvPickDraw(text) {
+      const list = dvClientFind(text).slice(0, 8), el = document.getElementById('woFindList');
+      el.innerHTML = !text.trim() ? '' : list.map(c => `<button type="button" data-id="${escapeHtml(c.id)}" onclick="dvPick('wo',this.dataset.id)" class="dvRow w-full text-left"><span class="min-w-0 flex-1"><span class="block font-semibold text-slate-900 truncate">${escapeHtml(c.name)}</span><span class="block text-sm text-slate-500 truncate">${escapeHtml(dvClientLine(c))}</span></span></button>`).join('') || '<p class="text-sm text-slate-500 py-2">No client found. Use the button next to Client to add them.</p>';
+    }
+    function dvPickClient(name) { // the Client box can show a name that is not in the list, so opening an old job never loses it
+      const el = document.getElementById('woClient');
+      if (name && ![...el.options].some(o => o.value === name)) el.add(new Option(name, name));
+      el.value = name;
+    }
+    function dvPick(form, id) { // form: 'wo' for a job, 'qt' for a quotation
+      const c = state.clients.find(x => x.id === id); if (!c) return;
+      const set = (k, v) => { const el = document.getElementById(form + k); if (el) el.value = v || ''; };
+      if (form === 'wo') { dvPickClient(c.account || c.name); set('Find', ''); dvPickDraw(''); }
+      if (dvIsAccount(c)) return;
+      set('ContactName', c.name); set('ContactPhone', c.phone); if (form === 'wo') set('ContactPhone2', c.phone2);
+      if (state.role === 'admin') { set('ContactEmail', c.email); if (form === 'wo') set('ContactEmail2', c.email2); }
+      if (c.address) set('Location', c.address);
+      showToast('Details filled in', `${c.name}: name, phone and address are on the form.`, 'green');
+    }
+    function dvPickName(form, name) { const c = state.clients.find(x => x.name === name); if (c) dvPick(form, c.id); }
+    function dvClientCard(id) {
+      const c = state.clients.find(x => x.id === id); if (!c) return; const admin = state.role === 'admin';
+      const line = (label, value, act = '') => value ? `<div class="flex items-center justify-between gap-2"><span class="min-w-0"><span class="block text-sm text-slate-500">${label}</span><span class="block font-semibold break-words">${escapeHtml(value)}</span></span><span class="flex gap-2 shrink-0">${act}</span></div>` : '';
+      const phone = (label, n) => { const t = dvDial(n); return line(label, n, t ? `<a href="tel:${t}" class="${dvPlain}">Call</a><a href="${dvSmsLink(t, '')}" class="${dvPlain}">Text</a>` : ''); };
+      const btn = (text, does, look) => `<button type="button" data-id="${escapeHtml(c.id)}" onclick="dvSheetClose('dvClientBox');${does}(this.dataset.id)" class="${look} flex-1">${text}</button>`;
+      dvSheet('dvClientBox', c.name, `${phone('Phone', c.phone)}${phone('Phone 2', c.phone2)}${admin ? line('Email', c.email) + line('Email 2', c.email2) : ''}${line('Address', c.address)}${line('Property or company', c.account)}<div class="flex flex-wrap gap-2 pt-2">${btn('New job', 'dvClientJob', dvMain)}${btn('Show jobs', 'dvClientJobs', dvPlain)}${admin ? btn('Edit', 'dvClientEdit', dvPlain) : ''}</div>`);
+    }
+    function dvClientJob(id) { openWOForm(); dvPick('wo', id); }
+    function dvClientJobs(id) { const c = state.clients.find(x => x.id === id); if (!c) return; state.statusFilter = 'All'; state.filterUninvoiced = false; state.searchQuery = c.name; navigate('work-orders'); }
+    function dvClientEdit(id) {
+      const c = state.clients.find(x => x.id === id); if (!c) return;
+      openInlineEditor('Edit Client', [['name', 'Client Name'], ['phone', 'Phone 1'], ['phone2', 'Phone 2'], ['email', 'Email 1'], ['email2', 'Email 2'], ['address', 'Address'], ['account', 'Property or company (optional)']].map(([key, label]) => ({ key, label, value: c[key] || '' })), v => {
+        if (!v.name) return; const was = c.name; Object.assign(c, v); if (c.account === c.name) c.account = '';
+        if (was !== c.name) for (const x of state.clients) if (x.account === was) x.account = c.name;
+      });
+    }
+    let dvClientText = '';
+    function dvClientGrid() {
+      const el = document.getElementById('dvClientGrid'); if (!el) return; const list = dvClientText.trim() ? dvClientFind(dvClientText) : state.clients;
+      el.innerHTML = list.map(c => `
+              <div class="p-4 rounded-xl border border-slate-200 text-xs space-y-1 flex flex-col justify-between">
+                <div><div class="font-bold text-sm text-slate-900">${escapeHtml(c.name)}</div><div class="text-slate-600">${escapeHtml([c.phone, c.phone2].filter(Boolean).join(' • ') || '—')}</div>${state.role === 'admin' ? `<div class="text-slate-500 break-all">${escapeHtml([c.email, c.email2].filter(Boolean).join(' • ') || '—')}</div>` : ''}${c.address ? `<div class="text-slate-600">${escapeHtml(c.address)}</div>` : ''}${c.account ? `<div class="text-slate-500">${escapeHtml(c.account)}</div>` : ''}</div>
+                <div class="pt-2 mt-2 border-t border-slate-100 flex gap-4">${[['New job', 'dvClientJob'], ['Show jobs', 'dvClientJobs'], ['Edit', 'dvClientEdit']].map(([t, f]) => `<button data-id="${escapeHtml(c.id)}" onclick="${f}(this.dataset.id)" class="text-blue-700 font-semibold hover:underline">${t}</button>`).join('')}</div>
+              </div>`).join('') || '<p class="text-sm text-slate-500">No client found. Try fewer words.</p>';
+    }
+
     // ---- search everything ----
     function dvFind() {
       dvSheet('dvFindBox', 'Search', `<input id="dvFindText" type="search" autocomplete="off" placeholder="Job, client, address, person…" oninput="dvFindDraw(this.value)" onkeydown="if(event.key==='Enter'){document.querySelector('#dvFindList button')?.click()}" class="${dvField} !mt-0 !text-base" /><div id="dvFindList" class="min-h-[180px]" aria-live="polite"></div>`);
       dvFindDraw(''); document.getElementById('dvFindText').focus();
     }
     function dvFindGo(kind, id) {
-      dvSheetClose('dvFindBox'); if (kind === 'job') openWODetail(id); else if (kind === 'quote') { navigate('quotations'); openQuoteModal(id); } else if (kind === 'client') { state.statusFilter = 'All'; state.filterUninvoiced = false; state.searchQuery = id; navigate('work-orders'); }
+      dvSheetClose('dvFindBox'); if (kind === 'job') openWODetail(id); else if (kind === 'quote') { navigate('quotations'); openQuoteModal(id); } else if (kind === 'client') dvClientCard(id);
       else if (kind === 'person') dvPersonCard(id); else if (kind === 'receipt') { navigate('receipts'); dvReceiptOpen(state.expenses.find(x => x.id === id)); } else navigate(id);
     }
     function dvFindDraw(text) {
@@ -2621,9 +2679,10 @@
       const pages = [...document.querySelectorAll('#sidebarNav button')].map(b => ({ name: b.textContent.trim(), id: (b.getAttribute('onclick') || '').match(/navigate\('([\w-]+)'\)/)?.[1] })).filter(p => p.id);
       const row = (kind, id, icon, big, small) => `<button data-kind="${kind}" data-id="${escapeHtml(id)}" onclick="dvFindGo(this.dataset.kind,this.dataset.id)" class="dvRow w-full text-left"><span class="dvBlank !w-9 !h-9"><i data-lucide="${icon}"></i></span><span class="min-w-0 flex-1"><span class="block font-semibold text-slate-900 truncate">${escapeHtml(big)}</span><span class="block text-sm text-slate-500 truncate">${escapeHtml(small)}</span></span></button>`;
       const groups = !words.length ? [['Go to', pages.slice(0, 7).map(p => row('page', p.id, 'arrow-right', p.name, ''))]] : [
+        ['Clients', admin ? dvClientFind(text).slice(0, 6).map(c => row('client', c.id, c.account || c.address ? 'user' : 'building-2', c.name, dvClientLine(c))) : []],
         ['Jobs', visibleWorkOrders().filter(w => hit(w.number, w.title, w.client, w.service, w.employee, w.location, w.contactName, w.contactPhone, w.status, admin ? w.invoice : '', w.description)).slice(0, 8).map(w => row('job', w.id, 'clipboard-list', dvTitle(w), [w.number, dvPlan(w), w.status].join(' · ')))],
         ['Quotations', visibleQuotations().filter(q => hit(q.number, q.client, q.service, q.location, q.contactName, q.notes)).slice(0, 4).map(q => row('quote', q.id, 'file-text', `${q.number}, ${q.client}`, [q.service, q.status].join(' · ')))],
-        ['Clients', admin ? state.clients.filter(c => hit(c.name, c.phone, c.email)).slice(0, 4).map(c => row('client', c.name, 'building-2', c.name, 'Show their jobs')) : []], ['People', dvPeople.people.filter(p => hit(p.name, p.title, p.role)).slice(0, 4).map(p => row('person', p.key, 'user', p.name, p.title || p.role || ''))],
+        ['People', dvPeople.people.filter(p => hit(p.name, p.title, p.role)).slice(0, 4).map(p => row('person', p.key, 'user', p.name, p.title || p.role || ''))],
         ['Receipts', dvMine().filter(x => hit(x.title, x.category, x.woNumber, x.notes, x.total)).slice(0, 4).map(x => row('receipt', x.id, 'receipt', x.title, `${dvCash(x.total)} · ${x.date}`))], ['Pages', pages.filter(p => hit(p.name)).slice(0, 3).map(p => row('page', p.id, 'arrow-right', p.name, ''))]];
       el.innerHTML = groups.filter(g => g[1].length).map(([n, r]) => `<h4 class="text-sm font-semibold text-slate-500 pt-2 pb-1">${n}</h4>${r.join('')}`).join('') || dvNothing('search-x', 'Nothing found. Try fewer words.'); dvIcons();
     }
@@ -3121,8 +3180,8 @@
             <div>
               <label class="block text-xs font-medium text-slate-500 mb-1">Client / New Prospect</label>
               <div class="flex gap-2">
-                <input list="qtClientList" id="qtClient" required value="${escapeHtml(data.client)}" placeholder="Select or type new client name" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm" />
-                <datalist id="qtClientList">${state.clients.map(c => `<option value="${escapeHtml(c.name)}">`).join('')}</datalist>
+                <input list="qtClientList" id="qtClient" onchange="dvPickName('qt', this.value)" required value="${escapeHtml(data.client)}" placeholder="Select or type new client name" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+                <datalist id="qtClientList">${state.clients.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(dvClientLine(c))}</option>`).join('')}</datalist>
               </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
@@ -3869,7 +3928,8 @@
           id: 'c-' + Date.now(),
           name: client,
           phone: document.getElementById('qtContactPhone').value.trim(),
-          email: document.getElementById('qtContactEmail')?.value.trim() || ''
+          email: document.getElementById('qtContactEmail')?.value.trim() || '',
+          address: document.getElementById('qtLocation').value.trim()
         });
       }
       if (service && !state.services.includes(service)) state.services.push(service);
@@ -4791,7 +4851,7 @@
       if (!parsed) parsed = parseVoiceLocally(text);
 
       const filled = [];
-      if (parsed.client) { const el = document.getElementById('woClient'); if (el) { el.value = parsed.client; filled.push('Client'); } }
+      if (parsed.client) { const el = document.getElementById('woClient'); if (el) { dvPickName('wo', parsed.client); filled.push('Client'); } }
       if (parsed.service) { document.getElementById('woService').value = parsed.service; filled.push('Service'); }
       if (parsed.employee && state.role === 'admin') { const el = document.getElementById('woEmployee'); if (el) { el.value = parsed.employee; filled.push('Staff'); } }
       if (parsed.status) { const el = document.getElementById('woStatus'); if (el) { el.value = parsed.status; filled.push('Status'); } }
@@ -5289,7 +5349,7 @@
           const iPhone = findCol('phone 1', 'phone', 'tel', 'mobile');
           const iPhone2 = findCol('phone 2', 'alt phone');
           const iEmail = findCol('email 1', 'email');
-          const iEmail2 = findCol('email 2');
+          const iEmail2 = findCol('email 2'), iAddress = findCol('address');
           rows.slice(1).forEach(r => {
             const name = (r[iName] || '').trim();
             if (!name) return;
@@ -5299,7 +5359,8 @@
               phone: iPhone >= 0 ? (r[iPhone] || '') : '',
               phone2: iPhone2 >= 0 ? (r[iPhone2] || '') : '',
               email: iEmail >= 0 ? (r[iEmail] || '') : '',
-              email2: iEmail2 >= 0 ? (r[iEmail2] || '') : ''
+              email2: iEmail2 >= 0 ? (r[iEmail2] || '') : '',
+              address: iAddress >= 0 ? (r[iAddress] || '') : ''
             };
             if (ex) { Object.assign(ex, Object.fromEntries(Object.entries(rec).filter(([,v]) => v))); updated++; }
             else { state.clients.push({ id: 'c-' + Date.now() + '-' + added, ...rec }); added++; }
